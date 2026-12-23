@@ -40,6 +40,13 @@ bash scripts/run.sh "$dst" /bin/bash -c '
        $PROJ_DATA == "$PROJ_LIB" && $PROJ_NETWORK == OFF &&
        $LD_LIBRARY_PATH == "$1/lib:$1/java" && $2 == "a b" ]]' _ "$dst" "a b"
 [[ $GDAL_DATA == sentinel ]]
+(
+    source scripts/env.sh "$dst"
+    saved="$LD_LIBRARY_PATH"
+    source scripts/env.sh "$dst"
+    [[ $saved == "$LD_LIBRARY_PATH" && $GDAL_HOME == "$dst" && $PROJ_LIB == "$dst/share/proj" ]]
+    [[ $(command -v gdalinfo) == "$dst/bin/gdalinfo" ]]
+)
 reject bash scripts/check.sh "$dst" --bad-option
 reject bash scripts/check.sh "$dst"
 mv "$dst/share/proj/proj.db" "$dst/share/proj/proj.db.bak"

@@ -1,56 +1,60 @@
-# 麒麟桌面 V4 / V10 · GDAL 离线部署与 Java 自检
+# 银河麒麟桌面 V4 / V10 · GDAL 3.5.0 离线运行包
 
-在 x86_64 Linux 上，将已有的 **GDAL 3.5.0** 运行目录整理为独立副本，再以普通用户检查动态库、坐标库和 Java JNI。适合排查「命令行能用，Java 却找不到原生库」或「换一台机器就缺库」的问题。
+面向 **x86_64** 的两套预编译运行包，含 GDAL / OGR 命令行工具、原生库、PROJ 坐标数据库和 Java JNI。选对应系统的压缩包，解压后即可配置，无需自行编译 GDAL。
 
-**下载内容**　仓库提供 Bash 脚本、Java 源码、Maven 示例和中文文档。使用前需要自备可信的 GDAL 运行目录。仓库不含 V4/V10 二进制包、JDK、第三方 JAR 或地图数据。
+## 下载
 
-[部署指南](docs/deployment.md) · [常见报错](docs/troubleshooting.md) · [验证记录](docs/validation.md) · [Java 示例](examples/java/src/main/java/GdalSmoke.java)
+| 银河麒麟桌面系统 | GDAL 版本 | Java 绑定 | PROJ / GEOS | 运行包 |
+| --- | --- | --- | --- | --- |
+| **V4** · x86_64 | **3.5.0** | 3.5.0 | 8.2.1 / 3.5.0 | [下载 V4 · 18.1 MiB](https://github.com/fengjie1215/gdal-kylin-offline/releases/download/v1.0.0/gdal-3.5.0-kylin-v4-x86_64.tar.gz) |
+| **V10** · x86_64 | **3.5.0** | 3.5.0 | 6.3.1 / 3.8.0 | [下载 V10 · 16.3 MiB](https://github.com/fengjie1215/gdal-kylin-offline/releases/download/v1.0.0/gdal-3.5.0-kylin-v10-x86_64.tar.gz) |
 
-## 快速使用
+[SHA-256 校验文件](https://github.com/fengjie1215/gdal-kylin-offline/releases/download/v1.0.0/SHA256SUMS.txt) · [发行说明](https://github.com/fengjie1215/gdal-kylin-offline/releases/tag/v1.0.0) · [第三方依赖源码](https://github.com/fengjie1215/gdal-kylin-offline/releases/download/v1.0.0/third-party-sources-v1.0.0.tar.gz)
 
-在 Linux 上解压本仓库并进入根目录。准备 Bash 4+、GNU coreutils、findutils、awk、grep 和 ldd。运行目录须支持软链接和程序执行。只使用来源可信的文件。
+**GDAL 版本是 3.5.0**，`v1.0.0` 是本工具包的发行版本。使用时只需下载表中对应的一份运行包。GitHub 的 `Source code` 和 `Code → Download ZIP` 只含项目源码。
 
-```text
-已有的 GDAL 目录/
-├── bin/       gdalinfo、gdal_create、gdaltransform 等
-├── lib/       libgdal.so.31、匹配的 PROJ 和其他依赖
-├── share/     gdal/ 和 proj/proj.db
-└── java/      libgdalalljni.so（仅 Java 自检需要）
-```
+## 快速部署
 
-```bash
-# 替换为已解压的输入目录。dst 必须是一个新目录。
-src="$HOME/offline/gdal"
-dst="$HOME/gdal-runtime"
-
-bash scripts/prepare.sh "$src" "$dst"
-bash scripts/check.sh "$dst"
-bash scripts/run.sh "$dst" gdalinfo --version
-```
-
-如需验证 Java，再把 JDK 的 `java` 和 `javac` 放入 `PATH`，提供与 JNI 匹配的 GDAL JAR。可在断网环境直接编译并运行示例。
+在目标机执行 `uname -m`，应显示 `x86_64`。以下以 V10 为例，在新的空目录中使用 Bash 解压。V4 请将文件名中的 `v10` 改成 `v4`。
 
 ```bash
-bash scripts/check.sh "$dst" --java "$HOME/offline/gdal.jar"
+tar -xzf gdal-3.5.0-kylin-v10-x86_64.tar.gz
+cd gdal
+source ./env.sh
+gdalinfo --version
 ```
 
-检查失败会返回非零退出码。仅在输出中看到 **`[PASS] Java JNI、GeoTIFF 读写和坐标转换`** 时，才代表 Java 路径已经通过。省略 `--java` 时会明确显示 `[SKIP]`。
+预期输出为 `GDAL 3.5.0, released 2022/05/10`。环境变量只对当前终端及其子进程生效。新开终端后重新执行 `source /实际路径/gdal/env.sh`。
 
-## 三个脚本分别做什么
+```bash
+bash check.sh --cli     # 命令行、GeoTIFF 读写、坐标转换
+bash check.sh --java    # 同时验证 Java JNI，需要 JDK
+```
 
-| 入口 | 作用 |
-| --- | --- |
-| [prepare.sh](scripts/prepare.sh) | 保留输入目录，复制运行文件，跳过部分系统核心库，对内容相同的动态库建立相对软链接。 |
-| [check.sh](scripts/check.sh) | 定位缺失依赖，核对 GDAL 版本和加载路径，生成 2×2 GeoTIFF 再读回，校验 EPSG:4326 到 EPSG:3857 的数值结果。 |
-| [run.sh](scripts/run.sh) | 仅为指定命令设置动态库和数据搜索路径，不改全局配置。 |
+## 在 Java 项目中使用
 
-## 验证范围
+压缩包已包含 `java/gdal.jar` 和 `java/libgdalalljni.so`。请自备 x86_64 Linux JDK。离线可直接使用随包 JAR，Maven 项目可使用相同版本的依赖。
 
-| GDAL 3.5.0 参考构建 | 依赖区别 | 在断网 Debian 12 x86_64 容器中的结果 |
-| --- | --- | --- |
-| 麒麟桌面 V4 | PROJ `libproj.so.22` | 整理后通过命令行和 Java 自检 |
-| 麒麟桌面 V10 | PROJ `libproj.so.15` | 首次检测发现缺库，补齐兼容依赖后通过同一组自检 |
+```xml
+<dependency>
+    <groupId>org.gdal</groupId>
+    <artifactId>gdal</artifactId>
+    <version>3.5.0</version>
+</dependency>
+```
 
-两份参考构建曾用于对应的麒麟桌面环境。本次脚本在 Debian 容器中验证，尚未在麒麟 V4/V10 实机上复测。其他架构、操作系统补丁级别和 GDAL 版本需要单独验证。更多信息见[测试环境与限制](docs/validation.md)。
+若应用已打包上述 Java 依赖，在执行 `source ./env.sh` 的终端中启动应用。
 
-已有目录来源不同，实际缺库项也可能不同。请使用对应发行版的依赖，避免把两个构建的库混在一起。GDAL 3.5.0 是历史版本，使用时请评估[上游安全建议](https://gdal.org/en/stable/user/security.html)。
+```bash
+java "-Djava.library.path=$GDAL_HOME/java" -jar my-app.jar
+```
+
+[Java 读写示例](examples/java/src/main/java/GdalSmoke.java) · [Maven 示例](examples/java/pom.xml)
+
+## 兼容性与验证
+
+这两套 GDAL 3.5.0 构建源自麒麟桌面 V4、V10 的实际部署。发行版沿用原编译的 GDAL 和 JNI，整理了依赖和路径。运行时仍使用系统的 glibc、libcurl 等基础库，V4 还需 OpenSSL 1.0 系列的匹配 ABI。请先查看[系统依赖和部署步骤](docs/deployment.md)。
+
+发行包已分别在断网的 Ubuntu 16.04 和 20.04 x86_64 兼容环境中通过测试。新包尚未在麒麟实机复测。未验证 ARM、龙芯或其他架构。GDAL 3.5.0 为历史版本，建议在受控环境处理可信数据。
+
+[常见报错](docs/troubleshooting.md) · [构建与组件说明](docs/build.md) · [验证记录](docs/validation.md) · [GDAL 上游项目](https://github.com/OSGeo/gdal/tree/v3.5.0)
